@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YOLO Annotation Merger</title>
+<!--
+  YOLO Annotation Merger & Reviewer — browser version
+  Open this file directly in Chrome or Edge (double-click). Nothing is uploaded:
+  all files are read and written on this computer only. Works offline.
+  Chrome/Edge: reads and writes folders directly (output folder, autosave).
+  Other browsers: folders are read via a folder picker; results download as a ZIP,
+  and the session autosaves inside the browser.
+-->
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#ffffff; --ink:#1d2330; --muted:#677085; --line:#dde1e8;
+  --accent:#2563eb; --accent-ink:#ffffff; --stage:#1c1f24; --warn:#b45309;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#15171b; --panel:#1f2228; --ink:#e7e9ee; --muted:#9aa2b2; --line:#30343c;
+         --accent:#4f8cff; --stage:#0f1113; --warn:#f0a44b; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:18px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0;font-weight:650}
+.tabs{display:flex;gap:4px}
+.tab{border:1px solid var(--line);background:transparent;color:var(--ink);padding:5px 12px;border-radius:6px;cursor:pointer;font:inherit}
+.tab.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.mode{margin-left:auto;color:var(--muted);font-size:12px}
+main{flex:1;min-height:0;display:flex}
+.view{display:none;flex:1;min-height:0}
+.view.on{display:flex}
+/* setup */
+#setup{flex-direction:column;padding:16px;gap:12px;overflow:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.row{display:grid;grid-template-columns:230px 130px 1fr;gap:10px;align-items:center;padding:5px 0}
+.row .st{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .st.ok{color:var(--ink)}
+.opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:8px}
+.opts label{display:flex;gap:6px;align-items:center}
+input[type=text],input[type=number]{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+input[type=number]{width:70px}
+input[type=text]{width:110px}
+button.b{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.b:hover{border-color:var(--accent)}
+button.b.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.b:disabled{opacity:.45;cursor:default}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+pre#summary{margin:0;white-space:pre;overflow:auto;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:200px}
+.note{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+/* review */
+#review{min-height:0}
+#list{width:250px;background:var(--panel);border-right:1px solid var(--line);overflow:auto;flex:none}
+#list table{width:100%;border-collapse:collapse;font-size:13px}
+#list th{position:sticky;top:0;background:var(--panel);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-weight:600}
+#list td{padding:4px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap}
+#list td.n{text-align:right;font-variant-numeric:tabular-nums}
+#list tr.done td{color:var(--muted)}
+#list tr.cur td{background:var(--accent);color:var(--accent-ink)}
+#stage{flex:1;min-width:0;background:var(--stage);position:relative}
+#main{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#side>*{flex:none}
+#side{width:340px;flex:none;background:var(--panel);border-left:1px solid var(--line);padding:10px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#zoom{width:318px;height:318px;background:#111;border-radius:6px;display:block}
+.zrow{display:flex;align-items:center;gap:6px}
+.zrow .grow{flex:1;color:var(--muted);font-size:12px}
+#info{white-space:pre-line;font-size:13.5px;min-height:120px}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0;padding:6px 10px}
+legend{color:var(--muted);font-size:12px;padding:0 4px}
+fieldset label{display:flex;align-items:center;gap:8px;padding:2px 0;cursor:pointer}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+.btns button{flex:1}
+#prog{font-weight:650}
+.help{color:var(--muted);font-size:12px;line-height:1.6}
+kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
+/* enlarged preview */
+#big{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:10;padding:24px}
+#big.on{display:flex;flex-direction:column}
+#bigbar{display:flex;align-items:center;gap:12px;color:#fff;padding:0 0 10px;font-weight:600}
+#bigbar .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bigwrap{flex:1;min-height:0;position:relative}
+#bigc{position:absolute;inset:0;width:100%;height:100%;background:#111;border-radius:8px}
+.hb{padding:4px 10px;font-size:13px}
+/* guided tour */
+#tour{position:fixed;inset:0;z-index:30;display:none}
+#tour.on{display:block}
+#tourSpot{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(8,10,14,.66);outline:2px solid rgba(255,255,255,.9);transition:all .28s ease;pointer-events:none}
+#tourSpot.none{outline:none}
+#tourTip{position:fixed;width:min(380px,calc(100vw - 32px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.35);transition:top .28s ease,left .28s ease}
+#tourTip .cnt{color:var(--muted);font-size:12px;margin-bottom:2px}
+#tourTip h3{margin:0 0 6px;font-size:16px}
+#tourTip p{margin:0 0 12px;font-size:14px}
+#tourTip .tb{display:flex;align-items:center;gap:8px}
+#tourTip .tb .sp{flex:1}
+#tourTip .skip{background:none;border:none;color:var(--muted);cursor:pointer;font:inherit;padding:4px;text-decoration:underline}
+.dots{display:flex;gap:4px;margin:0 0 12px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--accent)}
+/* readable guide */
+#guide{position:fixed;inset:0;z-index:25;background:rgba(8,10,14,.6);display:none;padding:28px 16px;overflow:auto}
+#guide.on{display:block}
+#guide article{max-width:720px;margin:0 auto;background:var(--panel);border-radius:12px;padding:24px 28px;border:1px solid var(--line)}
+#guide h2{margin:0;font-size:20px}
+#guide h4{margin:22px 0 6px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+#guide h3{margin:12px 0 2px;font-size:15px}
+#guide p{margin:0 0 6px}
+#guide .gtop{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+#toast.on{opacity:.95}
+</style>
+</head>
+<body>
+<header>
+  <h1>YOLO Annotation Merger</h1>
+  <div class="tabs">
+    <button class="tab on" data-v="setup">1. Setup &amp; Summary</button>
+    <button class="tab" data-v="review">2. Review</button>
+  </div>
+  <div class="mode" id="mode"></div>
+  <button class="b hb" id="btnTour" title="Replay the guided tour">▶ Tour</button>
+  <button class="b hb" id="btnGuide" title="Read the guide as a page">Guide</button>
+</header>
+
+<main>
+<section class="view on" id="setup">
+  <div class="card">
+    <div class="row" id="row-a"><b>Annotator A labels folder</b><button class="b" data-pick="a">Choose…</button><span class="st" id="st-a">not chosen</span></div>
+    <div class="row" id="row-b"><b>Annotator B labels folder</b><button class="b" data-pick="b">Choose…</button><span class="st" id="st-b">not chosen</span></div>
+    <div class="row" id="row-img"><b>Images folder <span style="font-weight:400;color:var(--muted)">(optional)</span></b><button class="b" data-pick="img">Choose…</button><span class="st" id="st-img">not needed if images sit with A's or B's labels</span></div>
+    <div class="row" id="row-out"><b>Output folder</b><button class="b" data-pick="out">Choose…</button><span class="st" id="st-out">not chosen</span></div>
+    <div class="opts" id="opts">
+      <label>Name of A <input type="text" id="nameA" value="A"></label>
+      <label>Name of B <input type="text" id="nameB" value="B"></label>
+      <label>Match IoU ≥ <input type="number" id="mIou" value="0.30" min="0.05" max="0.95" step="0.05"></label>
+      <label>Good-fit IoU ≥ <input type="number" id="fIou" value="0.60" min="0.05" max="0.95" step="0.05"></label>
+    </div>
+    <p class="note">Match IoU: how much two boxes must overlap to count as the same egg. Good-fit IoU: paired boxes below this are flagged as "Box mismatch".</p>
+  </div>
+  <div class="card actions">
+    <button class="b pri" id="btnCompare">Compare</button>
+    <button class="b" id="btnResume" disabled>Resume saved session</button>
+    <button class="b" id="btnExport" disabled>Export final labels</button>
+    <label id="copyLbl" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="copyImgs"> Also copy images into final_labels (for LabelImg)</label>
+    <span style="flex:1"></span>
+    <button class="b" id="btnSaveFile" disabled>Download session backup</button>
+    <button class="b" id="btnLoadFile">Load session backup…</button>
+  </div>
+  <div class="card" id="summaryCard" style="flex:1;min-height:240px;display:flex"><pre id="summary">Choose the two annotators' label folders, then click Compare.</pre></div>
+</section>
+
+<section class="view" id="review">
+  <div id="list"><table><thead><tr><th>Image</th><th style="text-align:right">Pending</th><th style="text-align:right">Review</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div id="stage"><canvas id="main"></canvas></div>
+  <aside id="side">
+    <canvas id="zoom" width="318" height="318"></canvas>
+    <div class="zrow">
+      <button class="b" id="zOut" title="Zoom out (-)">－</button>
+      <button class="b" id="zIn" title="Zoom in (+)">＋</button>
+      <span class="grow" id="zLbl"></span>
+      <button class="b" id="btnBig">Enlarge (E)</button>
+    </div>
+    <div id="info"></div>
+    <fieldset id="filtersBox"><legend>Show in review queue</legend><div id="filters"></div></fieldset>
+    <div class="btns" id="btnsNav">
+      <button class="b" id="bPrev">◀ Prev</button><button class="b" id="bNext">Next ▶</button><button class="b" id="bPend">Next pending</button>
+    </div>
+    <div class="btns" id="btnsDec">
+      <button class="b" id="bKeep">Keep</button><button class="b" id="bRej">Reject</button><button class="b" id="bUndo">Undo</button>
+    </div>
+    <div id="prog"></div>
+    <div class="help" id="helpBox">
+      <kbd>0</kbd>–<kbd>9</kbd> keep as that class &nbsp; <kbd>A</kbd>/<kbd>B</kbd> take A's / B's version<br>
+      <kbd>Enter</kbd> or <kbd>K</kbd> keep &nbsp; <kbd>X</kbd> or <kbd>Del</kbd> reject &nbsp; <kbd>U</kbd> undo<br>
+      <kbd>←</kbd>/<kbd>→</kbd> item &nbsp; <kbd>Space</kbd> next pending &nbsp; <kbd>PgUp</kbd>/<kbd>PgDn</kbd> image<br>
+      <kbd>+</kbd>/<kbd>-</kbd> or wheel: zoom preview &nbsp; <kbd>E</kbd> enlarge &nbsp; click a box to select it
+    </div>
+  </aside>
+</section>
+</main>
+
+<div id="big">
+  <div id="bigbar"><span class="t" id="bigT"></span><button class="b" id="bigClose">Close (E / Esc)</button></div>
+  <div id="bigwrap"><canvas id="bigc"></canvas></div>
+</div>
+<div id="tour"><div id="tourSpot"></div><div id="tourTip" role="dialog" aria-live="polite"></div></div>
+<div id="guide"><article>
+  <div class="gtop"><h2 style="flex:1">How to use the Annotation Merger</h2><button class="b pri" id="gTour">▶ Start interactive tour</button><button class="b" id="gClose">Close</button></div>
+  <div id="gBody"></div>
+</article></div>
+<div id="toast"></div>
+
+<input type="file" id="dirInput" webkitdirectory multiple style="display:none">
+<input type="file" id="jsonInput" accept=".json,application/json" style="display:none">
+
+<script>
+"use strict";
+// ── Constants ────────────────────────────────────────────────────────────────
+const IMAGE_EXTS = new Set(["jpg","jpeg","png","bmp","tif","tiff","webp","gif"]);
+const SKIP_TXT = new Set(["classes.txt","notes.txt","readme.txt"]);
+const AGREE="agree", LOOSE="box_mismatch", CLASS="class_conflict", ONLY_A="only_a", ONLY_B="only_b";
+const TYPE_LABEL = {[CLASS]:"Class conflict",[ONLY_A]:"Only annotator A",[ONLY_B]:"Only annotator B",[LOOSE]:"Box mismatch (same class)",[AGREE]:"Agreed"};
+const TYPE_COLOR = {[AGREE]:"#2ecc71",[LOOSE]:"#ffd32a",[CLASS]:"#ff4757",[ONLY_A]:"#ff9f1a",[ONLY_B]:"#e056fd"};
+const KEPT_COLOR="#00d2d3", REJECT_COLOR="#95a5a6", A_COLOR="#3fa9f5", B_COLOR="#ff6bd6";
+const FS = ("showDirectoryPicker" in window) && !new URLSearchParams(location.search).has("fallback");
+
+// ── State ────────────────────────────────────────────────────────────────────
+const folders = {a:null, b:null, img:null, out:null};   // {name, files:Map, handle}
+let st = null, names = {}, queue = [], current = null, curImg = null;
+let bmp = null, bmpState = "none", geom = null, zoomCtx = 3.0, imgIndex = new Map();
+const filters = {[CLASS]:true,[ONLY_A]:true,[ONLY_B]:true,[LOOSE]:true,[AGREE]:false};
+const $ = id => document.getElementById(id);
+
+// ── Small helpers ────────────────────────────────────────────────────────────
+const natCmp = (x,y) => x.localeCompare(y, undefined, {numeric:true, sensitivity:"base"});
+const keyCmp = (p,q) => (p[0]-q[0]) || (p[1]-q[1]);
+function bisectLeft(arr,k){let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(keyCmp(arr[m],k)<0)lo=m+1;else hi=m;}return lo;}
+function bisectRight(arr,k){let lo=0,hi=arr.length;while(lo<hi){const m=(lo+hi)>>1;if(keyCmp(arr[m],k)<=0)lo=m+1;else hi=m;}return lo;}
+const stemOf = n => n.replace(/\.[^.]+$/, "");
+const extOf = n => (n.match(/\.([^.]+)$/)||["",""])[1].toLowerCase();
+let toastT; function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),1800);}
+const fmt = n => n.toLocaleString("en-US");
+
+function parseYolo(text){
+  const out=[];
+  for(const line of text.split(/\r?\n/)){
+    const p=line.trim().split(/\s+/); if(p.length<5) continue;
+    const v=p.slice(0,5).map(Number); if(v.some(Number.isNaN)) continue;
+    out.push([Math.trunc(v[0]),v[1],v[2],v[3],v[4]]);
+  }
+  return out;
+}
+function iou(a,b){
+  const ax1=a[1]-a[3]/2, ay1=a[2]-a[4]/2, ax2=a[1]+a[3]/2, ay2=a[2]+a[4]/2;
+  const bx1=b[1]-b[3]/2, by1=b[2]-b[4]/2, bx2=b[1]+b[3]/2, by2=b[2]+b[4]/2;
+  const iw=Math.max(0,Math.min(ax2,bx2)-Math.max(ax1,bx1)), ih=Math.max(0,Math.min(ay2,by2)-Math.max(ay1,by1));
+  const inter=iw*ih, uni=a[3]*a[4]+b[3]*b[4]-inter;
+  return uni>0 ? inter/uni : 0;
+}
+function matchBoxes(A,B,thr){
+  const c=[]; for(let i=0;i<A.length;i++) for(let j=0;j<B.length;j++){const v=iou(A[i],B[j]); if(v>=thr) c.push([v,i,j]);}
+  c.sort((p,q)=>q[0]-p[0]);
+  const ua=new Set(), ub=new Set(), pairs=[];
+  for(const [v,i,j] of c){ if(ua.has(i)||ub.has(j)) continue; ua.add(i); ub.add(j); pairs.push([i,j,v]); }
+  return {pairs, unA:[...A.keys()].filter(i=>!ua.has(i)), unB:[...B.keys()].filter(j=>!ub.has(j))};
+}
+function defaultDecision(it){ return (it.type===AGREE||it.type===LOOSE) ? {cls:it.a[0],box:"avg",auto:true} : null; }
+function compareImage(A,B,mThr,fThr){
+  const {pairs,unA,unB}=matchBoxes(A,B,mThr), items=[];
+  pairs.sort((p,q)=>(A[p[0]][2]-A[q[0]][2])||(A[p[0]][1]-A[q[0]][1]));
+  for(const [i,j,v] of pairs){
+    const a=A[i], b=B[j];
+    const type = a[0]!==b[0] ? CLASS : (v<fThr ? LOOSE : AGREE);
+    items.push({type,a,b,iou:Math.round(v*1000)/1000});
+  }
+  unA.sort((p,q)=>(A[p][2]-A[q][2])||(A[p][1]-A[q][1])).forEach(i=>items.push({type:ONLY_A,a:A[i],b:null,iou:0}));
+  unB.sort((p,q)=>(B[p][2]-B[q][2])||(B[p][1]-B[q][1])).forEach(j=>items.push({type:ONLY_B,a:null,b:B[j],iou:0}));
+  for(const it of items) it.decision=defaultDecision(it);
+  return items;
+}
+function finalBox(it){
+  const d=it.decision; if(!d||d.reject) return null;
+  const a=it.a, b=it.b; let xywh;
+  if(d.box==="avg" && a && b) xywh=a.slice(1).map((x,k)=>(x+b[k+1])/2);
+  else if(d.box==="b" || !a) xywh=b.slice(1);
+  else xywh=a.slice(1);
+  return [d.cls, ...xywh];
+}
+function shownBox(it){
+  const fb=finalBox(it); if(fb) return fb;
+  if(it.a && it.b) return [it.a[0], ...it.a.slice(1).map((x,k)=>(x+it.b[k+1])/2)];
+  return it.a || it.b;
+}
+function statusOf(it){ const d=it.decision; if(!d) return "pending"; if(d.reject) return "rejected"; return d.auto?"auto":"kept"; }
+const cname = c => `${names[c] ?? ("class "+c)} (${c})`;
+
+// ── Class names ──────────────────────────────────────────────────────────────
+function parseYamlNames(text){
+  let m=text.match(/^names:\s*\[([\s\S]*?)\]/m);
+  if(m){ const o={}; m[1].split(",").map(s=>s.trim().replace(/^['"]|['"]$/g,"")).filter(Boolean).forEach((n,i)=>o[i]=n); return o; }
+  m=text.match(/^names:\s*\n((?:[ \t]+.*\n?)+)/m); const o={};
+  if(m){ m[1].split(/\n/).map(l=>l.trim()).filter(Boolean).forEach((l,i)=>{
+    const kv=l.match(/^(\d+)\s*:\s*(.+)$/);
+    if(kv) o[+kv[1]]=kv[2].trim().replace(/^['"]|['"]$/g,"");
+    else if(l.startsWith("-")) o[i]=l.slice(1).trim().replace(/^['"]|['"]$/g,"");
+  }); }
+  return o;
+}
+async function loadClassNames(){
+  for(const k of ["a","b","img"]){
+    const f=folders[k]; if(!f) continue;
+    if(f.files.has("classes.txt")){ const o={}; (await f.files.get("classes.txt").text()).split(/\r?\n/).map(s=>s.trim()).filter(Boolean).forEach((n,i)=>o[i]=n); return o; }
+    for(const y of ["data.yaml","data.yml"]) if(f.files.has(y)){ const o=parseYamlNames(await f.files.get(y).text()); if(Object.keys(o).length) return o; }
+  }
+  return {};
+}
+
+// ── Folder access ────────────────────────────────────────────────────────────
+async function readDirHandle(h){
+  const files=new Map();
+  for await (const [name,entry] of h.entries()) if(entry.kind==="file") files.set(name, await entry.getFile());
+  return files;
+}
+let pendingPickKey=null;
+async function pickFolder(key){
+  if(FS){
+    try{
+      const h=await window.showDirectoryPicker({id:"yolo-merge-"+key, mode: key==="out"?"readwrite":"read"});
+      folders[key]={name:h.name, files:await readDirHandle(h), handle:h};
+      afterPick(key);
+    }catch(e){ if(e.name!=="AbortError") alert("Could not open folder: "+e.message); }
+  }else{
+    pendingPickKey=key; $("dirInput").value=""; $("dirInput").click();
+  }
+}
+$("dirInput").addEventListener("change", e=>{
+  const list=[...e.target.files]; if(!list.length||!pendingPickKey) return;
+  const files=new Map(); let top="";
+  for(const f of list){ const parts=(f.webkitRelativePath||f.name).split("/"); top=parts[0]; if(parts.length===2) files.set(f.name,f); }
+  folders[pendingPickKey]={name:top, files, handle:null};
+  afterPick(pendingPickKey); pendingPickKey=null;
+});
+function afterPick(key){
+  const f=folders[key];
+  const nTxt=[...f.files.keys()].filter(n=>extOf(n)==="txt"&&!SKIP_TXT.has(n.toLowerCase())).length;
+  const nImg=[...f.files.keys()].filter(n=>IMAGE_EXTS.has(extOf(n))).length;
+  const el=$("st-"+key); el.classList.add("ok");
+  el.textContent = key==="out" ? `${f.name}${f.files.has("review_state.json")?" — saved session found":""}` : `${f.name} — ${fmt(nTxt)} label files, ${fmt(nImg)} images`;
+  if(key==="out") refreshResume();
+  if(st && key!=="out"){ buildImageIndex().then(()=>{ if(curImg!==null) setImage(curImg, true); }); }
+}
+
+// ── Persistence ──────────────────────────────────────────────────────────────
+function idbOpen(){ return new Promise((res,rej)=>{ const r=indexedDB.open("yolo-annotation-merger",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function idbPut(k,v){ const db=await idbOpen(); return new Promise((res,rej)=>{ const tx=db.transaction("kv","readwrite"); tx.objectStore("kv").put(v,k); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
+async function idbGet(k){ const db=await idbOpen(); return new Promise((res,rej)=>{ const tx=db.transaction("kv","readonly"); const r=tx.objectStore("kv").get(k); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function writeFile(dir, name, data){
+  const fh=await dir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(data); await w.close();
+}
+let saveTimer=null, saving=Promise.resolve();
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(()=>{ saveState(); }, 1200); }
+function saveState(){
+  clearTimeout(saveTimer); saveTimer=null;
+  if(!st) return saving;
+  saving = saving.then(async ()=>{
+    try{ await idbPut("session",{savedAt:new Date().toISOString(), st}); }catch(e){ /* browser storage unavailable */ }
+    if(FS && folders.out && folders.out.handle){
+      try{ await writeFile(folders.out.handle,"review_state.json",JSON.stringify(st)); }
+      catch(e){ toast("Could not save to output folder: "+e.message); }
+    }
+  });
+  return saving;
+}
+async function refreshResume(){
+  let ok=false, label="Resume saved session";
+  if(FS && folders.out){ ok=folders.out.files.has("review_state.json"); label="Resume session in output folder"; }
+  if(!ok){ try{ const r=await idbGet("session"); if(r&&r.st){ ok=true; label=`Resume last session in this browser (${new Date(r.savedAt).toLocaleString()})`; } }catch(e){} }
+  $("btnResume").disabled=!ok; $("btnResume").textContent=label;
+}
+async function resume(){
+  let data=null;
+  if(FS && folders.out && folders.out.files.has("review_state.json")){
+    const fh=await folders.out.handle.getFileHandle("review_state.json"); data=JSON.parse(await (await fh.getFile()).text());
+  }else{ const r=await idbGet("session"); data=r && r.st; }
+  if(!data){ alert("No saved session found."); return; }
+  loadSession(data);
+}
+function loadSession(data){
+  st=data; const s=st.settings;
+  $("nameA").value=s.name_a||"A"; $("nameB").value=s.name_b||"B";
+  $("mIou").value=(+s.match_iou).toFixed(2); $("fIou").value=(+s.fit_iou).toFixed(2);
+  afterLoad();
+}
+
+// ── Compare ──────────────────────────────────────────────────────────────────
+function txtMap(f){ const m=new Map(); if(!f) return m; for(const [n,file] of f.files) if(extOf(n)==="txt"&&!SKIP_TXT.has(n.toLowerCase())) m.set(stemOf(n),file); return m; }
+async function buildImageIndex(){
+  imgIndex=new Map();
+  for(const k of ["img","a","b"]){ const f=folders[k]; if(!f) continue;
+    for(const [n,file] of f.files) if(IMAGE_EXTS.has(extOf(n)) && !imgIndex.has(stemOf(n))) imgIndex.set(stemOf(n),file); }
+  bmpCache.clear();
+}
+async function compare(){
+  if(!folders.a||!folders.b){ alert("Please choose both annotators' label folders."); return; }
+  if(FS && !folders.out){ alert("Please choose an output folder."); return; }
+  const mThr=parseFloat($("mIou").value), fThr=parseFloat($("fIou").value);
+  if(!(mThr>0&&mThr<1&&fThr>0&&fThr<1)){ alert("IoU thresholds must be between 0 and 1."); return; }
+  if(FS && folders.out.files.has("review_state.json") && !confirm("The output folder already has a saved session. Starting over will replace it.\n\nContinue?")) return;
+  if(!FS && st && !confirm("Start over? Decisions in the current session will be discarded.")) return;
+  const tA=txtMap(folders.a), tB=txtMap(folders.b);
+  const common=[...tA.keys()].filter(k=>tB.has(k)).sort(natCmp);
+  if(!common.length){ alert("No .txt files with the same name were found in both annotator folders."); return; }
+  await buildImageIndex();
+  $("summary").textContent="Comparing…";
+  const images=[];
+  for(const stem of common){
+    const [ta,tb]=await Promise.all([tA.get(stem).text(), tB.get(stem).text()]);
+    const file=imgIndex.get(stem);
+    images.push({stem, image:file?file.name:null, items:compareImage(parseYolo(ta),parseYolo(tb),mThr,fThr)});
+  }
+  st={version:1,
+      settings:{dir_a:folders.a.name, dir_b:folders.b.name, dir_img:folders.img?folders.img.name:"", dir_out:folders.out?folders.out.name:"(ZIP download)",
+                name_a:$("nameA").value||"A", name_b:$("nameB").value||"B", match_iou:mThr, fit_iou:fThr},
+      images,
+      missing:{only_in_a:[...tA.keys()].filter(k=>!tB.has(k)).sort(natCmp), only_in_b:[...tB.keys()].filter(k=>!tA.has(k)).sort(natCmp)}};
+  await saveState();
+  afterLoad();
+}
+async function afterLoad(){
+  names=await loadClassNames(); await buildImageIndex();
+  current=null; curImg=null; bmp=null;
+  buildRows(); rebuildQueue();
+  $("summary").textContent=summaryText();
+  $("btnExport").disabled=false; $("btnSaveFile").disabled=false;
+  showView("review");
+  if(queue.length) nextPending(true); else showImage(0);
+}
+
+// ── Image list ───────────────────────────────────────────────────────────────
+function buildRows(){
+  const tb=$("rows"); tb.innerHTML="";
+  st.images.forEach((im,i)=>{
+    const tr=document.createElement("tr"); tr.dataset.i=i;
+    tr.innerHTML=`<td></td><td class="n"></td><td class="n"></td>`;
+    tr.firstChild.textContent=im.stem;
+    tr.addEventListener("click",()=>showImage(i));
+    tb.appendChild(tr); updateRow(i);
+  });
+}
+function updateRow(i){
+  const tr=$("rows").children[i]; if(!tr) return;
+  const items=st.images[i].items;
+  const pend=items.filter(it=>!it.decision).length, rev=items.filter(it=>it.type!==AGREE).length;
+  tr.children[1].textContent=pend; tr.children[2].textContent=rev;
+  tr.classList.toggle("done", pend===0);
+}
+function markCurrentRow(){
+  for(const tr of $("rows").querySelectorAll("tr.cur")) tr.classList.remove("cur");
+  const tr=$("rows").children[curImg]; if(tr){ tr.classList.add("cur"); tr.scrollIntoView({block:"nearest"}); }
+}
+
+// ── Queue & navigation ───────────────────────────────────────────────────────
+function rebuildQueue(){
+  if(!st) return;
+  queue=[]; st.images.forEach((im,i)=>im.items.forEach((it,j)=>{ if(filters[it.type]) queue.push([i,j]); }));
+  updateProgress(); redraw();
+}
+function go(step){
+  if(!queue.length) return;
+  let pos;
+  if(!current) pos = step>0 ? 0 : queue.length-1;
+  else pos = step>0 ? bisectRight(queue,current) : bisectLeft(queue,current)-1;
+  if(pos>=0 && pos<queue.length) select(queue[pos]); else toast(step>0?"End of queue":"Start of queue");
+}
+function nextPending(fromStart){
+  if(!queue.length) return;
+  const start = (fromStart||!current) ? 0 : bisectRight(queue,current);
+  for(let n=0;n<queue.length;n++){ const k=queue[(start+n)%queue.length]; if(!st.images[k[0]].items[k[1]].decision){ select(k); return; } }
+  if(fromStart) select(queue[0]); else toast("No pending items left in the queue");
+}
+function showImage(i){
+  if(!st) return; i=Math.max(0,Math.min(st.images.length-1,i));
+  const pos=bisectLeft(queue,[i,-1]);
+  if(pos<queue.length && queue[pos][0]===i) select(queue[pos]);
+  else { current=null; setImage(i); redraw(); }
+}
+function select(k){ current=[k[0],k[1]]; if(k[0]!==curImg) setImage(k[0]); redraw(); }
+
+// ── Image loading ────────────────────────────────────────────────────────────
+const bmpCache=new Map();
+function loadBitmap(i){
+  const stem=st.images[i].stem;
+  if(bmpCache.has(stem)) return bmpCache.get(stem);
+  const file=imgIndex.get(stem);
+  const p = file ? createImageBitmap(file).catch(()=>null) : Promise.resolve(null);
+  bmpCache.set(stem,p);
+  while(bmpCache.size>4){ const first=bmpCache.keys().next().value; bmpCache.delete(first); }
+  return p;
+}
+function setImage(i, force){
+  if(i===curImg && !force) return;
+  curImg=i; bmp=null; bmpState="loading"; markCurrentRow();
+  loadBitmap(i).then(b=>{ if(curImg!==i) return; bmp=b; bmpState=b?"ok":"missing"; redraw(); });
+  if(i+1<st.images.length) loadBitmap(i+1);
+}
+
+// ── Drawing ──────────────────────────────────────────────────────────────────
+function fitCanvas(c){
+  const dpr=window.devicePixelRatio||1, W=c.clientWidth, H=c.clientHeight;
+  if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){ c.width=Math.round(W*dpr); c.height=Math.round(H*dpr); }
+  const ctx=c.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return [ctx,W,H];
+}
+function centerText(ctx,W,H,t,color="#aaa"){ ctx.fillStyle=color; ctx.font="14px system-ui,sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(t,W/2,H/2); ctx.textAlign="left"; ctx.textBaseline="alphabetic"; }
+function redraw(){
+  const c=$("main"); if(!c.clientWidth) { drawZoom(); updateInfo(); return; }
+  const [ctx,W,H]=fitCanvas(c); ctx.clearRect(0,0,W,H);
+  if(!st||curImg===null){ centerText(ctx,W,H,"Run Compare in the Setup tab"); drawZoom(); updateInfo(); return; }
+  if(bmpState==="loading"){ centerText(ctx,W,H,"Loading image…"); geom=null; drawZoom(); updateInfo(); return; }
+  const iw=bmp?bmp.width:1000, ih=bmp?bmp.height:750;
+  const s=Math.min(W/iw,H/ih), ox=(W-iw*s)/2, oy=(H-ih*s)/2;
+  geom={iw,ih,s,ox,oy};
+  if(bmp){ ctx.imageSmoothingQuality="high"; ctx.drawImage(bmp,ox,oy,iw*s,ih*s); }
+  else{ ctx.fillStyle="#2b2f36"; ctx.fillRect(ox,oy,iw*s,ih*s);
+        ctx.fillStyle="#ddd"; ctx.font="13px system-ui,sans-serif";
+        const file=imgIndex.get(st.images[curImg].stem);
+        ctx.fillText(file ? "This browser can't display "+file.name+" (TIFF?) — showing boxes only" : "Image not found — choose the images folder in Setup. Showing boxes only.", ox+10, oy+20); }
+  st.images[curImg].items.forEach(it=>{
+    const b=shownBox(it), r=toCanvas(b), stt=statusOf(it);
+    let color, w=2, dash=[];
+    if(stt==="pending") color=TYPE_COLOR[it.type];
+    else if(stt==="rejected"){ color=REJECT_COLOR; w=1; dash=[3,3]; }
+    else if(stt==="auto"){ color=TYPE_COLOR[it.type]; w=1; }
+    else color=KEPT_COLOR;
+    ctx.strokeStyle=color; ctx.lineWidth=w; ctx.setLineDash(dash); ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1]);
+  });
+  ctx.setLineDash([]);
+  if(current && current[0]===curImg){
+    const r=toCanvas(shownBox(st.images[curImg].items[current[1]]));
+    ctx.strokeStyle="#000"; ctx.lineWidth=5; ctx.strokeRect(r[0]-5,r[1]-5,r[2]-r[0]+10,r[3]-r[1]+10);
+    ctx.strokeStyle="#fff"; ctx.lineWidth=3; ctx.strokeRect(r[0]-5,r[1]-5,r[2]-r[0]+10,r[3]-r[1]+10);
+  }
+  drawZoom(); updateInfo();
+}
+function toCanvas(b){
+  const {iw,ih,s,ox,oy}=geom;
+  return [ox+(b[1]-b[3]/2)*iw*s, oy+(b[2]-b[4]/2)*ih*s, ox+(b[1]+b[3]/2)*iw*s, oy+(b[2]+b[4]/2)*ih*s];
+}
+function renderZoom(c, big){
+  const [ctx,W,H]=fitCanvas(c); ctx.fillStyle="#111"; ctx.fillRect(0,0,W,H);
+  if(!st||!current||current[0]!==curImg||!geom){ centerText(ctx,W,H,"No item selected"); return; }
+  const it=st.images[curImg].items[current[1]], {iw,ih}=geom;
+  const boxes=[it.a,it.b].filter(Boolean);
+  const x1=Math.min(...boxes.map(b=>(b[1]-b[3]/2)*iw)), y1=Math.min(...boxes.map(b=>(b[2]-b[4]/2)*ih));
+  const x2=Math.max(...boxes.map(b=>(b[1]+b[3]/2)*iw)), y2=Math.max(...boxes.map(b=>(b[2]+b[4]/2)*ih));
+  const side=Math.max(x2-x1,y2-y1,4)*zoomCtx+10, k=Math.min(W,H)/side;
+  const cw=W/k, ch=H/k, L=(x1+x2)/2-cw/2, T=(y1+y2)/2-ch/2;
+  if(bmp){ ctx.imageSmoothingQuality="high"; ctx.drawImage(bmp,L,T,cw,ch,0,0,W,H); }
+  const lw=big?3:2, fs=big?16:12;
+  [[it.a,A_COLOR,[],"A"],[it.b,B_COLOR,[7,5],"B"]].forEach(([b,color,dash,tag])=>{
+    if(!b) return;
+    const bx1=((b[1]-b[3]/2)*iw-L)*k, by1=((b[2]-b[4]/2)*ih-T)*k, bx2=((b[1]+b[3]/2)*iw-L)*k, by2=((b[2]+b[4]/2)*ih-T)*k;
+    ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.setLineDash(dash); ctx.strokeRect(bx1,by1,bx2-bx1,by2-by1); ctx.setLineDash([]);
+    const label=`${tag}: ${names[b[0]] ?? b[0]}`;
+    ctx.font=`bold ${fs}px system-ui,sans-serif`;
+    const tw=ctx.measureText(label).width;
+    const lx = tag==="A" ? bx1 : bx2-tw-8, ly = tag==="A" ? by1-fs-8 : by2+2;
+    ctx.fillStyle="rgba(0,0,0,.65)"; ctx.fillRect(lx,ly,tw+8,fs+6);
+    ctx.fillStyle=color; ctx.textBaseline="top"; ctx.fillText(label,lx+4,ly+3); ctx.textBaseline="alphabetic";
+  });
+}
+function drawZoom(){
+  renderZoom($("zoom"), false);
+  $("zLbl").textContent=`view = ${zoomCtx.toFixed(1)}× box size`;
+  if($("big").classList.contains("on")){ renderZoom($("bigc"), true); $("bigT").textContent=bigTitle(); }
+}
+function bigTitle(){
+  if(!st||!current) return "";
+  const it=st.images[current[0]].items[current[1]], s=st.settings;
+  return `${st.images[current[0]].stem}  ·  ${TYPE_LABEL[it.type]}  ·  A (${s.name_a}): ${it.a?cname(it.a[0]):"—"}   B (${s.name_b}): ${it.b?cname(it.b[0]):"—"}  ·  ${statusOf(it)}`;
+}
+function zoomBy(f){ zoomCtx=Math.min(12,Math.max(1.15,zoomCtx*f)); drawZoom(); }
+function toggleBig(force){
+  const on = force!==undefined ? force : !$("big").classList.contains("on");
+  $("big").classList.toggle("on", on); if(on) requestAnimationFrame(drawZoom);
+}
+
+function updateInfo(){
+  if(!st||curImg===null){ $("info").textContent=""; return; }
+  const im=st.images[curImg], s=st.settings;
+  const L=[`Image: ${im.stem}  (${curImg+1}/${st.images.length})`];
+  if(current && current[0]===curImg){
+    const it=im.items[current[1]], pos=bisectLeft(queue,current), inq=pos<queue.length&&keyCmp(queue[pos],current)===0;
+    L.push(TYPE_LABEL[it.type] + (inq?`   [item ${pos+1} of ${queue.length}]`:""));
+    L.push(`A (${s.name_a}): ${it.a?cname(it.a[0]):"— not marked"}`);
+    L.push(`B (${s.name_b}): ${it.b?cname(it.b[0]):"— not marked"}`);
+    if(it.a&&it.b) L.push(`IoU: ${it.iou.toFixed(2)}`);
+    const d=it.decision, stt=statusOf(it);
+    if(stt==="pending") L.push("Decision: PENDING");
+    else if(stt==="rejected") L.push("Decision: rejected");
+    else L.push(`Decision: ${stt==="auto"?"auto-accepted":"kept"} as ${cname(d.cls)}, ${{avg:"average box",a:"A's box",b:"B's box"}[d.box]}`);
+  }
+  $("info").textContent=L.join("\n");
+}
+function updateProgress(){
+  if(!st) return;
+  let done=0; for(const [i,j] of queue) if(st.images[i].items[j].decision) done++;
+  let pend=0; for(const im of st.images) for(const it of im.items) if(!it.decision) pend++;
+  $("prog").textContent=`Queue: ${fmt(done)}/${fmt(queue.length)} done · Pending overall: ${fmt(pend)}`;
+}
+
+// ── Decisions ────────────────────────────────────────────────────────────────
+function nClasses(){
+  let m=Object.keys(names).length;
+  for(const im of st.images) for(const it of im.items) for(const b of [it.a,it.b]) if(b) m=Math.max(m,b[0]+1);
+  return Math.max(m,1);
+}
+function decide(kind, cls){
+  if(!st||!current) return;
+  const [i,j]=current, it=st.images[i].items[j], a=it.a, b=it.b; let d;
+  if(kind==="reject") d={reject:true};
+  else if(kind==="class"){ if(cls>=nClasses()){ toast(`No class ${cls}`); return; } d={cls,box:"avg"}; }
+  else if(kind==="a"||kind==="b"){ const src=kind==="a"?a:b; if(!src){ toast(`Annotator ${kind.toUpperCase()} did not mark this box`); return; } d={cls:src[0],box:kind}; }
+  else if(kind==="keep"){ if(a&&b&&a[0]!==b[0]){ toast("Class conflict: press a class number, A or B"); return; } d={cls:(a||b)[0],box:"avg"}; }
+  else d=defaultDecision(it);
+  it.decision=d; updateRow(i); updateProgress(); scheduleSave();
+  if(kind==="undo"){ redraw(); return; }
+  const pos=bisectRight(queue,current);
+  if(pos<queue.length) select(queue[pos]); else redraw();
+}
+
+// ── Summary & stats ──────────────────────────────────────────────────────────
+function collectStats(){
+  const C=()=>new Map(), inc=(m,k)=>m.set(k,(m.get(k)||0)+1);
+  const S={cntA:C(),cntB:C(),agree:C(),loose:C(),onlyA:C(),onlyB:C(),conf:C(),final:C(),status:C()}, matched=[];
+  for(const im of st.images) for(const it of im.items){
+    const a=it.a,b=it.b,t=it.type;
+    if(a) inc(S.cntA,a[0]); if(b) inc(S.cntB,b[0]); if(a&&b) matched.push([a[0],b[0]]);
+    if(t===AGREE) inc(S.agree,a[0]); else if(t===LOOSE) inc(S.loose,a[0]); else if(t===CLASS) inc(S.conf,a[0]+"→"+b[0]);
+    else if(t===ONLY_A) inc(S.onlyA,a[0]); else inc(S.onlyB,b[0]);
+    inc(S.status,statusOf(it)); const fb=finalBox(it); if(fb) inc(S.final,fb[0]);
+  }
+  const cls=new Set([...S.cntA.keys(),...S.cntB.keys(),...S.final.keys(),...Object.keys(names).map(Number)]);
+  S.classes=[...cls].sort((x,y)=>x-y);
+  const n=matched.length, po=n?matched.filter(([x,y])=>x===y).length/n:0;
+  const ca=C(), cb=C(); matched.forEach(([x,y])=>{inc(ca,x);inc(cb,y);});
+  const pe=n?S.classes.reduce((s,c)=>s+(ca.get(c)||0)*(cb.get(c)||0),0)/(n*n):0;
+  S.n=n; S.po=po; S.kappa=(n&&pe<1)?(po-pe)/(1-pe):NaN;
+  return S;
+}
+function summaryText(){
+  const s=st.settings, S=collectStats(), g=(m,k)=>m.get(k)||0, tot=m=>[...m.values()].reduce((x,y)=>x+y,0);
+  const pad=(v,w)=>String(v).padStart(w), padE=(v,w)=>String(v).padEnd(w);
+  const out=[`Images compared: ${fmt(st.images.length)}     A = ${s.name_a}, B = ${s.name_b}`,
+             `Match IoU ≥ ${(+s.match_iou).toFixed(2)}    Good-fit IoU ≥ ${(+s.fit_iou).toFixed(2)}`];
+  const m=st.missing;
+  if(m.only_in_a.length||m.only_in_b.length) out.push(`Skipped — labels from only one annotator: ${m.only_in_a.length} only in A, ${m.only_in_b.length} only in B (listed in missing_from_one_annotator.txt on export)`);
+  out.push("");
+  const hdr=padE("Class",26)+pad("A",8)+pad("B",8)+pad("Agreed",9)+pad("BoxMis",9)+pad("Only A",9)+pad("Only B",9)+pad("Final",9);
+  out.push(hdr,"-".repeat(hdr.length));
+  for(const c of S.classes) out.push(padE(cname(c),26)+pad(fmt(g(S.cntA,c)),8)+pad(fmt(g(S.cntB,c)),8)+pad(fmt(g(S.agree,c)),9)+pad(fmt(g(S.loose,c)),9)+pad(fmt(g(S.onlyA,c)),9)+pad(fmt(g(S.onlyB,c)),9)+pad(fmt(g(S.final,c)),9));
+  out.push("-".repeat(hdr.length), padE("TOTAL",26)+pad(fmt(tot(S.cntA)),8)+pad(fmt(tot(S.cntB)),8)+pad(fmt(tot(S.agree)),9)+pad(fmt(tot(S.loose)),9)+pad(fmt(tot(S.onlyA)),9)+pad(fmt(tot(S.onlyB)),9)+pad(fmt(tot(S.final)),9));
+  out.push("","Class conflicts on the same egg (A's class → B's class):");
+  const conf=[...S.conf.entries()].sort((p,q)=>q[1]-p[1]);
+  if(!conf.length) out.push("  none");
+  for(const [k,v] of conf){ const [x,y]=k.split("→").map(Number); out.push("  "+padE(cname(x),24)+" → "+padE(cname(y),24)+pad(fmt(v),7)); }
+  out.push("",`Paired boxes: ${fmt(S.n)}   same class: ${(S.po*100).toFixed(1)}%   Cohen's kappa: ${Number.isNaN(S.kappa)?"n/a":S.kappa.toFixed(3)}`,"",
+           "Review status:  "+["pending","kept","rejected","auto"].map(k=>`${k}: ${fmt(g(S.status,k))}`).join("   "),
+           "'Final' = what export would write right now (pending boxes are left out).");
+  return out.join("\n");
+}
+
+// ── Export ───────────────────────────────────────────────────────────────────
+const csvCell=v=>{ const s=String(v??""); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+const csv=rows=>rows.map(r=>r.map(csvCell).join(",")).join("\n")+"\n";
+async function exportFinal(){
+  if(!st) return;
+  await saveState();
+  const S=collectStats(), pend=S.status.get("pending")||0;
+  if(pend && !confirm(`${fmt(pend)} boxes are still pending review.\n\nThey will be LEFT OUT of the final labels (and marked "pending" in review_items.csv).\n\nExport anyway?`)) return;
+  const files=[];   // [path, string|Blob]
+  for(const im of st.images){
+    const lines=im.items.map(finalBox).filter(Boolean).map(fb=>`${fb[0]} ${fb[1].toFixed(6)} ${fb[2].toFixed(6)} ${fb[3].toFixed(6)} ${fb[4].toFixed(6)}`);
+    files.push([`final_labels/${im.stem}.txt`, lines.join("\n")+(lines.length?"\n":"")]);
+    if($("copyImgs").checked){ const f=imgIndex.get(im.stem); if(f) files.push([`final_labels/${f.name}`, f]); }
+  }
+  const ids=Object.keys(names).map(Number);
+  if(ids.length){ const mx=Math.max(...ids); files.push(["final_labels/classes.txt", Array.from({length:mx+1},(_,c)=>names[c]??`class${c}`).join("\n")+"\n"]); }
+  const rows=[["image","item","group","a_class","b_class","iou","status","final_class","final_box_from","a_cx","a_cy","a_w","a_h","b_cx","b_cy","b_w","b_h"]];
+  for(const im of st.images) im.items.forEach((it,j)=>{
+    const a=it.a,b=it.b,fb=finalBox(it);
+    rows.push([im.stem,j+1,it.type,a?a[0]:"",b?b[0]:"",a&&b?it.iou:"",statusOf(it),fb?fb[0]:"",fb?it.decision.box:"",...(a?a.slice(1):["","","",""]),...(b?b.slice(1):["","","",""])]);
+  });
+  files.push(["review_items.csv", csv(rows)]);
+  const g=(m,k)=>m.get(k)||0, sumRows=[["class_id","class_name","annotator_a","annotator_b","agreed","box_mismatch","only_a","only_b","final"]];
+  for(const c of S.classes) sumRows.push([c,names[c]??`class ${c}`,g(S.cntA,c),g(S.cntB,c),g(S.agree,c),g(S.loose,c),g(S.onlyA,c),g(S.onlyB,c),g(S.final,c)]);
+  sumRows.push([],["class_conflicts","a_class","b_class","count"]);
+  for(const [k,v] of [...S.conf.entries()].sort((p,q)=>q[1]-p[1])){ const [x,y]=k.split("→"); sumRows.push(["",x,y,v]); }
+  sumRows.push([],["paired_boxes",S.n],["same_class_pct",(S.po*100).toFixed(2)],["cohens_kappa",Number.isNaN(S.kappa)?"":S.kappa.toFixed(4)]);
+  files.push(["agreement_summary.csv", csv(sumRows)]);
+  const s=st.settings;
+  files.push(["missing_from_one_annotator.txt", `Only in A (${s.name_a}):\n${st.missing.only_in_a.join("\n")}\n\nOnly in B (${s.name_b}):\n${st.missing.only_in_b.join("\n")}\n`]);
+  files.push(["review_state.json", JSON.stringify(st)]);
+
+  if(FS && folders.out && folders.out.handle){
+    const root=folders.out.handle, fl=await root.getDirectoryHandle("final_labels",{create:true});
+    let n=0;
+    for(const [path,data] of files){
+      const [dir,name] = path.startsWith("final_labels/") ? [fl, path.slice(13)] : [root, path];
+      await writeFile(dir,name,data);
+      if(++n%50===0){ $("summary").textContent=`Writing files… ${n}/${files.length}`; await new Promise(r=>setTimeout(r)); }
+    }
+    $("summary").textContent=summaryText();
+    alert(`Done. Final labels written to:\n${folders.out.name}/final_labels\n\nReports saved in:\n${folders.out.name}`);
+  }else{
+    $("summary").textContent="Building ZIP…";
+    const blob=await makeZip(files);
+    const url=URL.createObjectURL(blob), aEl=document.createElement("a");
+    aEl.href=url; aEl.download="merged_annotations.zip"; document.body.appendChild(aEl); aEl.click(); aEl.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $("summary").textContent=summaryText();
+  }
+}
+
+// Minimal ZIP writer (no compression) — keeps everything offline.
+const CRC_TABLE=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC_TABLE[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+async function makeZip(entries){
+  const enc=new TextEncoder(), parts=[], central=[]; let offset=0;
+  const d=new Date(), dosTime=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), dosDate=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  for(const [path,data] of entries){
+    const name=enc.encode(path), body= typeof data==="string" ? enc.encode(data) : new Uint8Array(await data.arrayBuffer());
+    const crc=crc32(body), h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true);
+    h.setUint16(10,dosTime,true); h.setUint16(12,dosDate,true); h.setUint32(14,crc,true);
+    h.setUint32(18,body.length,true); h.setUint32(22,body.length,true); h.setUint16(26,name.length,true); h.setUint16(28,0,true);
+    parts.push(h.buffer,name,body);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true);
+    c.setUint16(12,dosTime,true); c.setUint16(14,dosDate,true); c.setUint32(16,crc,true); c.setUint32(20,body.length,true); c.setUint32(24,body.length,true);
+    c.setUint16(28,name.length,true); c.setUint32(42,offset,true);
+    central.push(c.buffer,name);
+    offset+=30+name.length+body.length;
+  }
+  const cdSize=central.reduce((s,p)=>s+(p.byteLength??p.length),0), e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,entries.length,true); e.setUint16(10,entries.length,true);
+  e.setUint32(12,cdSize,true); e.setUint32(16,offset,true);
+  return new Blob([...parts,...central,e.buffer],{type:"application/zip"});
+}
+
+// ── UI wiring ────────────────────────────────────────────────────────────────
+function showView(v){
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id===v));
+  if(v==="setup" && st) $("summary").textContent=summaryText();
+  if(v==="review") requestAnimationFrame(redraw);
+}
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.v)));
+document.querySelectorAll("[data-pick]").forEach(b=>b.addEventListener("click",()=>pickFolder(b.dataset.pick)));
+$("btnCompare").onclick=compare; $("btnResume").onclick=resume; $("btnExport").onclick=exportFinal;
+$("btnSaveFile").onclick=()=>{ if(!st) return; const url=URL.createObjectURL(new Blob([JSON.stringify(st)],{type:"application/json"})); const a=document.createElement("a"); a.href=url; a.download="review_state.json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),30000); };
+$("btnLoadFile").onclick=()=>{ $("jsonInput").value=""; $("jsonInput").click(); };
+$("jsonInput").addEventListener("change",async e=>{ const f=e.target.files[0]; if(!f) return; try{ loadSession(JSON.parse(await f.text())); toast("Session loaded — choose the image folders if images don't show"); }catch(err){ alert("Not a valid session file."); } });
+$("bPrev").onclick=()=>go(-1); $("bNext").onclick=()=>go(1); $("bPend").onclick=()=>nextPending();
+$("bKeep").onclick=()=>decide("keep"); $("bRej").onclick=()=>decide("reject"); $("bUndo").onclick=()=>decide("undo");
+$("zIn").onclick=()=>zoomBy(1/1.25); $("zOut").onclick=()=>zoomBy(1.25);
+$("btnBig").onclick=()=>toggleBig(); $("bigClose").onclick=()=>toggleBig(false);
+$("big").addEventListener("click",e=>{ if(e.target.id==="big") toggleBig(false); });
+for(const id of ["zoom","bigc"]) $(id).addEventListener("wheel",e=>{ e.preventDefault(); zoomBy(e.deltaY<0?1/1.25:1.25); },{passive:false});
+
+const fbox=$("filters");
+for(const t of [CLASS,ONLY_A,ONLY_B,LOOSE,AGREE]){
+  const l=document.createElement("label");
+  l.innerHTML=`<input type="checkbox"><span class="sw" style="background:${TYPE_COLOR[t]}"></span><span></span>`;
+  l.lastChild.textContent=TYPE_LABEL[t];
+  const cb=l.firstChild; cb.checked=filters[t]; cb.addEventListener("change",()=>{ filters[t]=cb.checked; cb.blur(); rebuildQueue(); });
+  fbox.appendChild(l);
+}
+
+$("main").addEventListener("click",e=>{
+  if(!st||curImg===null||!geom) return;
+  const r=$("main").getBoundingClientRect(), {iw,ih,s,ox,oy}=geom;
+  const px=(e.clientX-r.left-ox)/(s*iw), py=(e.clientY-r.top-oy)/(s*ih);
+  let best=null;
+  st.images[curImg].items.forEach((it,j)=>{ const b=shownBox(it); if(Math.abs(px-b[1])<=b[3]/2 && Math.abs(py-b[2])<=b[4]/2){ const area=b[3]*b[4]; if(!best||area<best[0]) best=[area,j]; } });
+  if(best) select([curImg,best[1]]);
+});
+
+// ── Guided tour & readable guide ─────────────────────────────────────────────
+const TOUR_KEY="yolo-merger-tour-seen";
+const TOUR=[
+ {sec:"Getting started", view:"setup", target:null, title:"Welcome",
+  body:"This tool combines two annotators' YOLO labels into one final set and lets you review every box they disagree on. Everything runs in this browser: no file leaves this computer. The tour takes about a minute. Use the arrow keys or the buttons below; Esc skips it."},
+ {sec:"Setup", view:"setup", target:["#row-a","#row-b"], title:"1. Choose each annotator's folder",
+  body:"Pick the folder of LabelImg .txt files from each annotator. Files are paired by name, so egg12.txt from A is compared with egg12.txt from B. Class names are read from classes.txt if it is there."},
+ {sec:"Setup", view:"setup", target:["#row-img"], title:"2. Images folder (optional)",
+  body:"Only needed if the images are in a separate folder. If they sit next to A's or B's label files, you can skip this."},
+ {sec:"Setup", view:"setup", target:["#row-out"], title:"3. Output",
+  body: FS ? "Final labels, reports and your saved progress are written here. The browser will ask for permission to save; click Allow."
+           : "In this browser, results download as a ZIP file and your progress autosaves inside the browser. Open this file in Chrome or Edge to save straight into a folder instead."},
+ {sec:"Setup", view:"setup", target:["#opts"], title:"4. Names and matching",
+  body:"The names appear in the review panel. Match IoU decides when two boxes count as the same egg; lower it if you see 'only A' and 'only B' boxes sitting on the same egg. Good-fit IoU flags paired boxes that overlap loosely."},
+ {sec:"Setup", view:"setup", target:["#btnCompare","#btnResume"], title:"5. Compare or resume",
+  body:"Compare pairs up the boxes and opens the Review tab. Your progress saves automatically after every decision, so next time choose the same folders and click Resume to continue."},
+ {sec:"Setup", view:"setup", target:["#summaryCard"], title:"6. Summary",
+  body:"Per-class counts, class conflicts and agreement (Cohen's kappa) appear here and update as you review."},
+ {sec:"Review", view:"review", target:["#list"], title:"7. Image list",
+  body:"Every image with its pending and to-review counts. Click one to jump to it. Grey rows are finished."},
+ {sec:"Review", view:"review", target:["#stage"], title:"8. The image",
+  body:"All boxes are drawn here. Red: class conflict. Orange: only A. Pink: only B. Yellow: box mismatch. Green: agreed. Cyan: kept by you. Grey dashed: rejected. The white frame marks the current box; click any box to select it."},
+ {sec:"Review", view:"review", target:["#zoom",".zrow"], title:"9. Close-up preview",
+  body:"A close-up of the current box. A's box is solid blue, B's is dashed pink. Press + or −, or use the mouse wheel, to zoom. Press E for a large preview."},
+ {sec:"Review", view:"review", target:["#info"], title:"10. Box details",
+  body:"What each annotator said about this box, how much their boxes overlap, and your decision so far."},
+ {sec:"Review", view:"review", target:["#filtersBox"], title:"11. What to review",
+  body:"Choose which groups the review queue goes through. Agreed boxes are off by default because both annotators already match."},
+ {sec:"Review", view:"review", target:["#btnsDec","#helpBox"], title:"12. Deciding",
+  body:"0–9: keep as that class. A or B: take that annotator's version. Enter: keep. X: reject (not an egg). U: undo. After each decision the next box is selected for you."},
+ {sec:"Review", view:"review", target:["#btnsNav","#prog"], title:"13. Moving around",
+  body:"→ and ← move through the queue, Space jumps to the next pending box, PgUp and PgDn change image. The counter shows how much is left."},
+ {sec:"Finishing", view:"setup", target:["#btnExport","#copyLbl"], title:"14. Export",
+  body:"When you are done, export the final labels and reports. Boxes still pending are left out (you will be asked first). Tick the checkbox to copy the images too, so the result opens directly in LabelImg."},
+ {sec:"Finishing", view:"setup", target:["#btnSaveFile","#btnLoadFile"], title:"15. Backups",
+  body:"Download a backup of your progress, or load one to continue on another computer."},
+ {sec:"Finishing", view:"setup", target:["#btnTour","#btnGuide"], title:"You're set",
+  body:"Replay this tour with ▶ Tour, or open Guide to read all the steps on one page."},
+];
+let tourI=-1, tourPrevView="setup";
+const currentView=()=>document.querySelector(".view.on").id;
+function startTour(){
+  closeGuide(); toggleBig(false);
+  if(tourI<0) tourPrevView=currentView();
+  tourI=0; $("tour").classList.add("on"); renderTour();
+}
+function endTour(){
+  if(tourI<0) return;
+  tourI=-1; $("tour").classList.remove("on");
+  try{ localStorage.setItem(TOUR_KEY,"1"); }catch(e){}
+  showView(tourPrevView);
+}
+function tourStep(d){ const n=tourI+d; if(n<0) return; if(n>=TOUR.length){ endTour(); return; } tourI=n; renderTour(); }
+function renderTour(){
+  const s=TOUR[tourI];
+  if(currentView()!==s.view) showView(s.view);
+  const tip=$("tourTip"), last=tourI===TOUR.length-1;
+  tip.innerHTML=`<div class="cnt"></div><h3></h3><p></p><div class="dots"></div>
+    <div class="tb"><button class="skip" type="button">Skip tour</button><span class="sp"></span>
+    <button class="b" type="button" data-t="-1">Back</button><button class="b pri" type="button" data-t="1"></button></div>`;
+  tip.querySelector(".cnt").textContent=`${s.sec} · ${tourI+1} of ${TOUR.length}`;
+  tip.querySelector("h3").textContent=s.title.replace(/^\d+\.\s*/,"");
+  tip.querySelector("p").textContent=s.body;
+  tip.querySelector(".dots").innerHTML=TOUR.map((_,k)=>`<i class="${k===tourI?"on":""}"></i>`).join("");
+  tip.querySelector('[data-t="1"]').textContent= last ? "Finish" : (tourI===0 ? "Start tour" : "Next");
+  tip.querySelector('[data-t="-1"]').disabled = tourI===0;
+  tip.querySelector('[data-t="-1"]').onclick=()=>tourStep(-1);
+  tip.querySelector('[data-t="1"]').onclick=()=>tourStep(1);
+  tip.querySelector(".skip").onclick=endTour;
+  if(last) tip.querySelector(".skip").style.visibility="hidden";
+  positionTour.scrolled=false;
+  requestAnimationFrame(()=>requestAnimationFrame(positionTour));
+}
+function positionTour(){
+  if(tourI<0) return;
+  const s=TOUR[tourI], spot=$("tourSpot"), tip=$("tourTip"), vw=innerWidth, vh=innerHeight, pad=6, gap=14;
+  const els=(s.target||[]).map(q=>document.querySelector(q)).filter(Boolean);
+  if(els.length && !positionTour.scrolled){ positionTour.scrolled=true; els[els.length-1].scrollIntoView({block:"nearest"}); els[0].scrollIntoView({block:"nearest"}); }
+  const rects=els.map(el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height);
+  const tw=tip.offsetWidth, th=tip.offsetHeight;
+  if(!rects.length){
+    spot.classList.add("none");
+    Object.assign(spot.style,{left:vw/2+"px",top:vh/2+"px",width:"0px",height:"0px"});
+    Object.assign(tip.style,{left:Math.max(16,(vw-tw)/2)+"px",top:Math.max(16,(vh-th)/2)+"px"});
+    return;
+  }
+  spot.classList.remove("none");
+  let L=Math.min(...rects.map(r=>r.left))-pad, T=Math.min(...rects.map(r=>r.top))-pad;
+  let R=Math.max(...rects.map(r=>r.right))+pad, B=Math.max(...rects.map(r=>r.bottom))+pad;
+  L=Math.max(4,L); T=Math.max(4,T); R=Math.min(vw-4,R); B=Math.min(vh-4,B);
+  Object.assign(spot.style,{left:L+"px",top:T+"px",width:(R-L)+"px",height:(B-T)+"px"});
+  const clampX=x=>Math.min(Math.max(16,x),vw-tw-16), clampY=y=>Math.min(Math.max(16,y),vh-th-16);
+  let x,y;
+  if(vh-B>=th+gap+8){ x=clampX(L); y=B+gap; }
+  else if(T>=th+gap+8){ x=clampX(L); y=T-th-gap; }
+  else if(vw-R>=tw+gap+8){ x=R+gap; y=clampY(T); }
+  else if(L>=tw+gap+8){ x=L-tw-gap; y=clampY(T); }
+  else { x=clampX((L+R)/2-tw/2); y=clampY((T+B)/2-th/2); }
+  Object.assign(tip.style,{left:clampX(x)+"px",top:clampY(y)+"px"});
+}
+function openGuide(){
+  endTour();
+  const g=$("gBody"); g.innerHTML=""; let sec="";
+  const intro=document.createElement("p"); intro.textContent=TOUR[0].body.replace(/ The tour takes.*$/,""); g.appendChild(intro);
+  for(const s of TOUR.slice(1,-1)){
+    if(s.sec!==sec){ sec=s.sec; const h=document.createElement("h4"); h.textContent=sec; g.appendChild(h); }
+    const h=document.createElement("h3"); h.textContent=s.title.replace(/^\d+\.\s*/,""); g.appendChild(h);
+    const p=document.createElement("p"); p.textContent=s.body; g.appendChild(p);
+  }
+  $("guide").classList.add("on"); $("guide").scrollTop=0;
+}
+function closeGuide(){ $("guide").classList.remove("on"); }
+$("btnTour").onclick=startTour; $("btnGuide").onclick=openGuide;
+$("gTour").onclick=startTour; $("gClose").onclick=closeGuide;
+$("guide").addEventListener("click",e=>{ if(e.target.id==="guide") closeGuide(); });
+addEventListener("resize",()=>{ if(tourI>=0) positionTour(); });
+
+document.addEventListener("keydown",e=>{
+  if(tourI>=0){
+    if(e.key==="ArrowRight"||e.key==="Enter") tourStep(1);
+    else if(e.key==="ArrowLeft") tourStep(-1);
+    else if(e.key==="Escape") endTour();
+    e.preventDefault(); e.stopImmediatePropagation(); return;
+  }
+  if($("guide").classList.contains("on")){ if(e.key==="Escape") closeGuide(); e.stopImmediatePropagation(); return; }
+}, true);
+
+document.addEventListener("keydown",e=>{
+  if(!st || !$("review").classList.contains("on")) return;
+  if(e.target.matches("input[type=text],input[type=number],textarea")) return;
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  const k=e.key, ch=k.length===1?k.toLowerCase():"";
+  if(k==="ArrowRight") go(1);
+  else if(k==="ArrowLeft") go(-1);
+  else if(k===" ") nextPending();
+  else if(k==="PageDown") showImage((curImg??-1)+1);
+  else if(k==="PageUp") showImage((curImg??1)-1);
+  else if(/^[0-9]$/.test(ch)) decide("class",+ch);
+  else if(ch==="a"||ch==="b") decide(ch);
+  else if(k==="Enter"||ch==="k") decide("keep");
+  else if(ch==="x"||k==="Delete"||k==="Backspace") decide("reject");
+  else if(ch==="u") decide("undo");
+  else if(ch==="+"||ch==="=") zoomBy(1/1.25);
+  else if(ch==="-"||ch==="_") zoomBy(1.25);
+  else if(ch==="e") toggleBig();
+  else if(k==="Escape") toggleBig(false);
+  else return;
+  e.preventDefault();
+});
+
+new ResizeObserver(()=>redraw()).observe($("stage"));
+new ResizeObserver(()=>{ if($("big").classList.contains("on")) drawZoom(); }).observe($("bigwrap"));
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden" && saveTimer) saveState(); });
+window.addEventListener("beforeunload",e=>{ if(saveTimer){ saveState(); e.preventDefault(); e.returnValue=""; } });
+
+// Mode banner
+if(FS){ $("mode").textContent="Reads and saves folders directly on this computer · nothing is uploaded"; }
+else{
+  $("mode").textContent="Files stay on this computer · results download as a ZIP";
+  $("row-out").innerHTML='<b>Output</b><span></span><span class="st ok">Results download as merged_annotations.zip; progress autosaves in this browser. For saving straight into a folder, open this file in Chrome or Edge.</span>';
+}
+refreshResume();
+{ let seen=false; try{ seen=localStorage.getItem(TOUR_KEY)==="1"; }catch(e){}
+  if(!seen) setTimeout(startTour,250); }
+</script>
+</body>
+</html>
